@@ -13,7 +13,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 pub const POPUP_W: f32 = 384.0;
-pub const POPUP_H: f32 = 544.0;
+/// Card height with Blend off; the blend mix row adds `BLEND_ROW_H`.
+const POPUP_H: f32 = 544.0;
+const BLEND_ROW_H: f32 = 34.0;
 
 const ROW_H: f32 = 26.0;
 /// Text area height: five lines of 14 pt Plus Jakarta Sans.
@@ -117,6 +119,8 @@ struct Popup {
     text_focused: bool,
     /// Top-right corner in physical pixels; applied on the first frame once the scale is known.
     anchor: Option<(f32, f32)>,
+    /// Blend state the window was last sized for (None until the first frame).
+    sized_for_blend: Option<bool>,
     tx: Sender<Request>,
     rx: Receiver<Reply>,
 }
@@ -144,6 +148,7 @@ impl Popup {
             focus_text: true,
             text_focused: false,
             anchor,
+            sized_for_blend: None,
             tx,
             rx,
         };
@@ -200,6 +205,11 @@ impl eframe::App for Popup {
             )));
         }
         self.drain();
+        if self.sized_for_blend != Some(self.cfg.blend_enabled) {
+            self.sized_for_blend = Some(self.cfg.blend_enabled);
+            let h = popup_height(self.cfg.blend_enabled);
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(POPUP_W, h)));
+        }
         // No close-on-focus-loss: with xmonad's focusFollowsMouse, merely hovering another window steals focus.
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             close(ctx);
@@ -561,6 +571,9 @@ fn voice_combo(ui: &mut Ui, id: &str, selected: &mut String, voices: &[String], 
         .width(width)
         .height(320.0)
         .show_ui(ui, |ui| {
+            // selected row: dark text on accent (white on orange fails contrast)
+            ui.visuals_mut().override_text_color = None;
+            ui.visuals_mut().selection.stroke.color = P.on_accent;
             let mut group = String::new();
             for v in voices {
                 let g = config::group_label(v);
@@ -603,6 +616,14 @@ fn badge(s: &Status) -> (Tone, String) {
 /// Speech RMS sits around 0.02..0.2; the square root spreads it over the meter's cells.
 fn meter_cells(level: f32) -> f32 {
     (level.max(0.0) * 6.0).sqrt().min(1.0) * METER_CELLS as f32
+}
+
+fn popup_height(blend: bool) -> f32 {
+    if blend {
+        POPUP_H + BLEND_ROW_H
+    } else {
+        POPUP_H
+    }
 }
 
 fn fmt_speed(v: f32) -> String {
@@ -655,6 +676,7 @@ mod tests {
         assert_eq!(fmt_pitch(0.0), "+0.0 st");
         assert_eq!(fmt_pitch(-2.5), "-2.5 st");
         assert_eq!(blend_value(30.0), "70 / 30");
+        assert_eq!(popup_height(true) - popup_height(false), BLEND_ROW_H);
     }
 
     #[test]
