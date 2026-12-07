@@ -17,7 +17,7 @@ const USAGE: &str = "\
 ktts — Kokoro TTS anywhere
 
   ktts speak [TEXT…]        speak TEXT (or stdin when TEXT is absent or '-')
-  ktts toggle               speak the selected text, or stop if already speaking
+  ktts toggle               speak the selection; again to pause, again to resume
   ktts stop | pause         stop speech / pause-resume
   ktts popup [--selection]  toggle the popup (pre-filled with the selection)
   ktts status               print engine state as JSON

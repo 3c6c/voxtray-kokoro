@@ -43,6 +43,8 @@ struct Inner {
     last_used: Instant,
     error: Option<String>,
     last_stderr: String,
+    /// Text of the latest speak request, so the hotkey can tell "resume" from "new selection".
+    last_text: String,
 }
 
 pub struct Engine {
@@ -70,6 +72,7 @@ impl Engine {
                 last_used: Instant::now(),
                 error: None,
                 last_stderr: String::new(),
+                last_text: String::new(),
             }),
             audio,
             popup_text: Mutex::new(None),
@@ -136,6 +139,9 @@ impl Engine {
         });
         (g.current, g.pending, g.rate, g.error, g.last_used) =
             (id, true, rate, None, Instant::now());
+        if voice_override.is_none() {
+            g.last_text = text.to_string(); // voice samples are not something to resume
+        }
         self.send(&mut g, &req)
     }
 
@@ -144,13 +150,22 @@ impl Engine {
         self.cancel(&mut g);
     }
 
-    /// Stop if anything is playing, otherwise speak `text`. Returns true if it started speaking.
+    /// The hotkey: pause what's playing, resume it on the next press, or start `text` if it's new.
+    /// Returns true if audio is (or will be) playing afterwards.
     pub fn toggle(self: &Arc<Self>, text: &str) -> Result<bool, String> {
-        if self.status().speaking {
-            self.stop();
-            return Ok(false);
+        let s = self.status();
+        let same = text.trim().is_empty() || self.lock().last_text == text.trim();
+        match toggle_action(s.speaking, s.paused, same) {
+            Toggle::Pause => {
+                self.audio.sink.pause();
+                Ok(false)
+            }
+            Toggle::Resume => {
+                self.audio.sink.play();
+                Ok(true)
+            }
+            Toggle::Start => self.speak(text, None).map(|()| true),
         }
-        self.speak(text, None).map(|()| true)
     }
 
     pub fn pause(&self) {
@@ -168,7 +183,8 @@ impl Engine {
         let idle = Duration::from_secs(g.cfg.idle_minutes.max(1) * 60);
         if g.worker.is_some()
             && !g.pending
-            && self.audio.sink.empty()
+            // paused audio is already generated and queued, so the model can go while you're away
+            && (self.audio.sink.empty() || self.audio.sink.is_paused())
             && g.last_used.elapsed() > idle
         {
             eprintln!("ktts: idle for {idle:?}, unloading model");
@@ -321,6 +337,22 @@ impl Engine {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Toggle {
+    Pause,
+    Resume,
+    Start,
+}
+
+/// `same`: the selection is empty or is the text already queued.
+fn toggle_action(speaking: bool, paused: bool, same: bool) -> Toggle {
+    match (speaking, paused) {
+        (true, false) => Toggle::Pause,
+        (true, true) if same => Toggle::Resume,
+        _ => Toggle::Start,
+    }
+}
+
 /// One worker frame: tag:u8 | id:u32 LE | len:u32 LE | payload. Ok(None) on clean EOF.
 pub fn read_frame(r: &mut impl Read) -> std::io::Result<Option<(u8, u32, Vec<u8>)>> {
     let mut head = [0u8; 9];
@@ -344,7 +376,16 @@ pub fn notify(msg: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::read_frame;
+    use super::{read_frame, toggle_action, Toggle};
+
+    #[test]
+    fn hotkey_pauses_resumes_or_starts() {
+        assert_eq!(toggle_action(true, false, true), Toggle::Pause);
+        assert_eq!(toggle_action(true, false, false), Toggle::Pause);
+        assert_eq!(toggle_action(true, true, true), Toggle::Resume);
+        assert_eq!(toggle_action(true, true, false), Toggle::Start); // new selection while paused
+        assert_eq!(toggle_action(false, false, true), Toggle::Start); // finished: read again
+    }
 
     fn frame(tag: u8, id: u32, payload: &[u8]) -> Vec<u8> {
         let mut v = vec![tag];
