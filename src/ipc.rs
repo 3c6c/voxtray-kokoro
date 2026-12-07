@@ -21,6 +21,10 @@ pub enum Request {
     Toggle {
         text: String,
     },
+    /// Speak from the start: `text`, or the last spoken text when `text` is empty.
+    Replay {
+        text: String,
+    },
     Stop,
     Pause,
     Warm,
@@ -85,6 +89,7 @@ fn dispatch(
     Ok(match req {
         Request::Speak { text, voice } => json!(engine.speak(&text, voice.as_deref())?),
         Request::Toggle { text } => json!(engine.toggle(&text)?),
+        Request::Replay { text } => json!(engine.replay(&text)?),
         Request::Stop => json!(engine.stop()),
         Request::Pause => json!(engine.pause()),
         Request::Warm => json!(engine.warm()?),

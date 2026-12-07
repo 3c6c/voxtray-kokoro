@@ -18,6 +18,7 @@ ktts — Kokoro TTS anywhere
 
   ktts speak [TEXT…]        speak TEXT (or stdin when TEXT is absent or '-')
   ktts toggle               speak the selection; again to pause, again to resume
+  ktts replay               speak the selection (or the last text) from the start
   ktts stop | pause         stop speech / pause-resume
   ktts popup [--selection]  toggle the popup (pre-filled with the selection)
   ktts status               print engine state as JSON
@@ -33,6 +34,7 @@ fn main() -> ExitCode {
             .and_then(|text| request(&Request::Speak { text, voice: None }))
             .map(drop),
         Some("toggle") => request(&Request::Toggle { text: selection() }).map(drop),
+        Some("replay") => request(&Request::Replay { text: selection() }).map(drop),
         Some("stop") => request(&Request::Stop).map(drop),
         Some("pause") => request(&Request::Pause).map(drop),
         Some("popup") => {

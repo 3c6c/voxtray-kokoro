@@ -21,6 +21,7 @@ The binary is called **`ktts`**.
 - **Frees GPU memory when idle.** After 15 idle minutes (configurable) the model unloads and its ~750 MB of GPU memory is freed.
 - **Speak selected text from anywhere:** `Super+S` reads the selected text in any app.
   Press it again to pause, and again to resume from where it stopped.
+  `Super+Shift+S` replays from the start.
 - **Tray popup:** type or paste text and choose
   - any of the 54 Kokoro voices, grouped by language and gender, each with a ▶ sample button
   - a blend of two voices (for example 70% Heart + 30% George)
@@ -60,7 +61,8 @@ Bind the hotkeys in your window manager. For xmonad (`EZConfig`):
 
 ```haskell
 ("M-s",   spawn "$HOME/.cargo/bin/ktts toggle"),              -- speak selection / pause / resume
-("M-S-s", spawn "$HOME/.cargo/bin/ktts popup --selection"), -- popup pre-filled with the selection
+("M-S-s", spawn "$HOME/.cargo/bin/ktts replay"),            -- replay from the start
+("M-C-s", spawn "$HOME/.cargo/bin/ktts popup --selection"), -- popup pre-filled with the selection
 ```
 
 Make the popup float, and start the daemon at login:
@@ -70,7 +72,7 @@ myManageHook = composeAll [ className =? "ktts" --> doFloat, ... ]
 myStartupHook = spawnOnce "$HOME/.cargo/bin/ktts daemon >> $HOME/.cache/ktts.log 2>&1"
 ```
 
-Other window managers work the same way: bind keys to `ktts toggle` and `ktts popup --selection`, and float windows with class `ktts`.
+Other window managers work the same way: bind keys to `ktts toggle`, `ktts replay` and `ktts popup --selection`, and float windows with class `ktts`.
 Starting the daemon at login is optional, because any `ktts` command starts it if it isn't running.
 
 ## Usage
@@ -78,6 +80,7 @@ Starting the daemon at login is optional, because any `ktts` command starts it i
 | Command | What it does |
 |---|---|
 | `ktts toggle` | Speak the selected text. Run it again to pause, and again to resume. Selecting new text while paused speaks the new text. |
+| `ktts replay` | Speak from the start: the selected text, or the last spoken text if nothing is selected |
 | `ktts popup [--selection]` | Open or close the popup, optionally pre-filled with the selected text |
 | `ktts speak [TEXT…]` | Speak `TEXT`, or read it from stdin when `TEXT` is missing or `-` |
 | `ktts pause` / `ktts stop` | Pause or resume / stop and discard the queued speech |

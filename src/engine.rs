@@ -168,6 +168,13 @@ impl Engine {
         }
     }
 
+    /// Start over from the first sentence: the selection if there is one, else the last text.
+    pub fn replay(self: &Arc<Self>, text: &str) -> Result<(), String> {
+        let last = self.lock().last_text.clone();
+        let text = replay_text(text, &last).ok_or("nothing to replay: select some text first")?;
+        self.speak(&text, None)
+    }
+
     pub fn pause(&self) {
         let sink = &self.audio.sink;
         if sink.is_paused() {
@@ -344,6 +351,15 @@ enum Toggle {
     Start,
 }
 
+/// Text to replay: a non-empty selection wins, else the last spoken text.
+fn replay_text(selection: &str, last: &str) -> Option<String> {
+    [selection, last]
+        .into_iter()
+        .map(str::trim)
+        .find(|t| !t.is_empty())
+        .map(str::to_string)
+}
+
 /// `same`: the selection is empty or is the text already queued.
 fn toggle_action(speaking: bool, paused: bool, same: bool) -> Toggle {
     match (speaking, paused) {
@@ -376,7 +392,14 @@ pub fn notify(msg: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{read_frame, toggle_action, Toggle};
+    use super::{read_frame, replay_text, toggle_action, Toggle};
+
+    #[test]
+    fn replay_prefers_selection_then_last_text() {
+        assert_eq!(replay_text(" new ", "old").as_deref(), Some("new"));
+        assert_eq!(replay_text("  ", "old").as_deref(), Some("old"));
+        assert_eq!(replay_text("", ""), None);
+    }
 
     #[test]
     fn hotkey_pauses_resumes_or_starts() {
